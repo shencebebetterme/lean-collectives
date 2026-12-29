@@ -1,0 +1,4 @@
+.lake/
+.venv/
+.install.log
+__pycache__/

@@ -1,0 +1,13 @@
+name = "lean-collectives"
+version = "0.1.0"
+defaultTargets = ["Collectives", "collectives"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Collectives"
+
+[[lean_exe]]
+name = "collectives"
+root = "Main"

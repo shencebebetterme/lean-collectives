@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "group": [0, 1],
+  "ranks": [
+    {"rank": 0, "events": [
+      {"op":"all_to_all","dtype":"int64","input":[10,11,12],"output":[10,20],"send":[1,2],"recv":[1,1]}
+    ]},
+    {"rank": 1, "events": [
+      {"op":"all_to_all","dtype":"int64","input":[20],"output":[11,12],"send":[1,0],"recv":[1,1]}
+    ]}
+  ]
+}
