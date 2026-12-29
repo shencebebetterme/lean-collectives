@@ -49,23 +49,45 @@ lake build
 只有广播提供根编号。无需分片的操作省略分片字段或填空列表。输入采用最多 20 位的十进制整数，
 禁止转义、重复键及未知字段。文件上限 2 MiB，最多 64 个进程，每进程 256 个事件，
 每缓冲区 4096 个元素。证书针对可信小样例，最多 8 个进程、每进程 16 个事件、
-每缓冲区 64 个元素。较大样例可能需要额外的内核资源。
+每缓冲区 64 个元素。普通检查器支持更大的记录。操作语义允许时，缓冲区可以是空列表。
+整份记录必须有参与进程和实际轮次。
 
-## 内核复验
+## 对照原始记录复验证书
+
+先执行 `lake build`。复验时只需 Python 3.10+ 标准库和 Lean。
 
 ```sh
 .lake/build/bin/collectives --emit-lean examples/gloo.json > /tmp/CollectivesReplay.lean
-lake env lean -DwarningAsError=true /tmp/CollectivesReplay.lean
+python3 scripts/verify.py examples/gloo.json /tmp/CollectivesReplay.lean
+.lake/build/bin/collectives --emit-lean examples/bad-split.json > /tmp/BadSplit.lean
+python3 scripts/verify.py examples/bad-split.json /tmp/BadSplit.lean  # 预期退出码 1
 ```
 
-成功生成接受或拒绝证书都返回 0，CI 判定请使用普通模式。请核对证书字面量与目标记录。
-Lean 内核通过 `decide +kernel` 复算结论，正例还对每个适用轮次和接收端导出重建定理。
+生成证书成功均返回 0。[复验脚本](scripts/verify.py)返回 0 代表内核确认接受，
+1 代表内核确认拒绝。两者均在原有 JSON 中增加 `"verified":true`。参数、输入、大小、
+证书错配或复验错误返回 2。只在原始文件尾部多加一个换行，仍能解析的输入也会触发
+标准错误 `certificate mismatch`。修改检查器或输入后请重新生成证书。
 
-[形式化模型](Collectives.lean)证明参与组、轮数、操作及类型一致性。
-`accepted_regular` 给出四种无需分片的操作的参考结果。
-`accepted_transfer` 证明按前缀和计算的发送和接收位置均存在且值相同。
-`reassemble` 证明包含空片段的完整分片可拼回原缓冲区。
-`accepted_output` 进一步按源进程顺序重建整个接收缓冲区，排除空洞和尾部多余元素。
+复验脚本只读取一次记录，从同一快照重新生成证书并比对**全部字节**。
+证书用一行加引号的注释保留原始 JSON，含全部载荷。脚本不会运行传入的 Lean 文件，
+只在私有临时目录编译新生成的证明。Python 另行解析同一 JSON 并独立构造类型化字面量，
+Lean 用 `rfl` 检查二者完全相等。直接运行外来的 Lean 文件可能执行任意代码，
+也无法证明它与目标记录对应。
+
+### 证明覆盖范围
+
+* [形式化模型](Collectives.lean)用 `no_failure_iff` 证明查询首处失败的 CLI 判定
+  与 `accept` 等价。编译时对求和使用数组索引，依据是已证明的 `@[csimp]` 等式。
+* 正例证书的 `Replay.semantics : Verified capture` 通过 `accepted_semantics`
+  从内核算出的接受结论直接推出，不额外假定操作或预期结果。通信组和轮次非空，
+  每个位置均有真实事件。`SlotSpec` 按实际操作给出类型、数值范围、操作一致性和输出语义。
+  每个求和位置都能从每个源进程取到实际数据。聚集按组内顺序拼接，广播根是组内实际存在且
+  各进程一致指定的全局编号。
+* 分片操作保证分片完整、有向边计数一致、按源进程顺序重建整个接收缓冲区，
+  批量收发的每个方向各有一个非自身对端。`accepted_transfer` 证明两端前缀和
+  偏移处的值相同，`reassemble` 处理零长度分片。`Replay.routing` 专用于分片轮次。
+* 内核以 `decide +kernel` 复算两种结论，拒绝证书还证明首处失败的检查、原因和位置。
+  这保证接受结果满足模型语义，拒绝时精确定位检查项，未证明覆盖后端的一切合法行为。
 
 ## 本地验证与 PyTorch 差分测试
 
@@ -76,11 +98,14 @@ python3.13 -m venv .venv
 PYTHON=.venv/bin/python scripts/check.sh --gloo
 ```
 
-离线测试依赖 Lean 和 Python 3.10+，审计公理、运行 leanchecker、逐个篡改 42 个输出元素、
-测试元数据和错误格式，复验两种结论，并检查被修改的正例证书无法通过。
-可选的 Linux CPU 测试用[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上通信，
-通过文件会合。它逐字节复现[三进程记录](examples/gloo.json)，再分别用 2、3、4 个进程
-各运行 72 轮，变换两种类型、宽度、分片和广播根进程。
+离线测试审计公理、运行 leanchecker，逐个篡改 142 个实测输出元素、分别删除 279 个字段，
+检查数值与规模边界，覆盖证书替换、附加代码、字节变化、只有 AllReduce 的正例和空分片。
+
+Linux CPU 测试通过[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上通信，
+通过文件会合。它逐字节复现[三进程记录](examples/gloo.json)与[全局编号 0、2、3
+的子组记录](examples/subgroup.json)，并复验两份实测记录的新证书。子组共 12 轮，
+覆盖 int64 与 int32。第一次广播的根为全局进程 2，对应组内位置 1。
+另用 2、3、4 个进程各运行 72 轮，将实际输出与 Lean 比对，变换宽度、分片和广播根。
 
 相邻目录放置 MoE 仓库后可检查共同格式的两份记录。
 
@@ -94,7 +119,8 @@ PYTHON=.venv/bin/python scripts/check.sh --gloo
 
 ## 可信边界
 
-证明以完整且归属准确的类型化观测值为起点，信任记录采集、JSON 解析、通信组身份、
-时序与应用的原始意图。数据相同的连续调用可能无法区分，值相同的元素也无法仅靠数值区分。
+证明以完整且归属准确的类型化观测值为起点，信任记录采集、通信组身份、时序与应用的
+原始意图。字节比对、两套 JSON 解析和构建环境位于内核证明之外。证书无法确定文件来源，
+也无法查出所有进程共同漏记的完整轮次。连续调用或元素若完全相同，仅凭观测值无法区分。
 求和按数学整数计算，输出必须在指定类型范围内。未覆盖中间溢出、浮点、多组交错、标签、
 活性、无死锁性及通信后端实现。

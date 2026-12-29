@@ -34,8 +34,18 @@ private def event (j : Json) : Except String (Event × Nat) := do
     throw "event exceeds limits"
   return (⟨op,dtype,input,output,send,recv,root⟩,size)
 
+private def readCapture (path : String) : IO String :=
+  IO.FS.withFile path .read fun file => do
+    let mut bytes := ByteArray.empty
+    repeat
+      let chunk ← file.read 65536
+      if chunk.isEmpty then break
+      if bytes.size + chunk.size > 2097152 then throw (IO.userError "input exceeds 2 MiB")
+      bytes := bytes ++ chunk
+    let some raw := String.fromUTF8? bytes | throw (IO.userError "expected UTF-8")
+    return raw
+
 private def decode (raw : String) : Except String Collectives.Trace := do
-  if raw.utf8ByteSize > 2097152 then throw "input exceeds 2 MiB"
   let mut colons := 0
   let mut depth := 0
   let mut quoted := false
@@ -71,14 +81,20 @@ private def decode (raw : String) : Except String Collectives.Trace := do
   if count != colons then throw "duplicate field"
   return ⟨group, ranks.toList⟩
 
-private def certificate (t : Collectives.Trace) : String :=
+-- Keep the exact input, including whitespace and omitted optional fields, in
+-- one quoted comment. No path or caller-supplied source is interpolated.
+private def certificate (raw : String) (t : Collectives.Trace) : String :=
+  let valid := accept t
   let lines := [
-    "import Collectives", "open Collectives", "namespace Replay",
+    "import Collectives", "-- input " ++ (Json.str raw).compress,
+    "open Collectives", "namespace Replay",
     "set_option maxHeartbeats 8000000", "set_option maxRecDepth 16384",
     "def capture : Trace := " ++ (reprStr t).replace "\n" " ",
-    s!"theorem verdict : accept capture = {accept t} := by decide +kernel",
+    s!"theorem verdict : accept capture = {valid} := by decide +kernel",
     "#print axioms verdict"]
-  let routing := [
+  let guarantees := [
+    "theorem semantics : Verified capture := accepted_semantics verdict",
+    "#print axioms semantics",
     "theorem routing {k j : Nat} (hk : k < capture.rounds) (hj : j < capture.group.length)",
     "    (mode : let op := ((capture.eventsAt k).headD default).op",
     "            op = .allToAll ∨ op = .sendRecv) :",
@@ -87,10 +103,14 @@ private def certificate (t : Collectives.Trace) : String :=
     "      let a := es.getD i default",
     "      block a.input a.send j := accepted_output verdict hk hj mode",
     "#print axioms routing"]
-  String.intercalate "\n" (lines ++ (if accept t then routing else []) ++ ["end Replay", ""])
+  let evidence := if valid then guarantees else [
+    "theorem failure : firstFailure capture = " ++
+      (reprStr (firstFailure t)).replace "\n" " " ++ " := by decide +kernel",
+    "#print axioms failure"]
+  String.intercalate "\n" (lines ++ evidence ++ ["end Replay", ""])
 
 private def report (t : Collectives.Trace) : IO UInt32 := do
-  match (checks t).find? (!·.ok) with
+  match firstFailure t with
   | some c =>
     IO.println (Json.mkObj [("valid",false),("round",toJson c.round),
       ("slot",toJson c.slot),("peer",toJson c.peer),("reason",toJson c.reason)]).compress
@@ -105,7 +125,8 @@ def main (args : List String) : IO UInt32 := do
   let emit := args.head? == some "--emit-lean"
   let [path] := if emit then args.drop 1 else args | IO.eprintln usage; return 2
   try
-    match decode (← IO.FS.readFile path) with
+    let raw ← readCapture path
+    match decode raw with
     | .error e => IO.eprintln e; return 2
     | .ok t =>
       if emit then
@@ -114,7 +135,7 @@ def main (args : List String) : IO UInt32 := do
               r.events.any (fun e => e.input.length > 64 || e.output.length > 64)) then
           IO.eprintln "exceeds replay limits"
           return 2
-        IO.print (certificate t)
+        IO.print (certificate raw t)
         return 0
       report t
   catch e =>

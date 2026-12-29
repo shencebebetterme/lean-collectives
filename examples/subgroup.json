@@ -1,0 +1,639 @@
+{
+  "version": 1,
+  "group": [
+    0,
+    2,
+    3
+  ],
+  "ranks": [
+    {
+      "rank": 0,
+      "events": [
+        {
+          "op": "all_reduce",
+          "dtype": "int64",
+          "input": [
+            -2
+          ],
+          "output": [
+            -128
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int64",
+          "input": [
+            -2
+          ],
+          "output": [
+            -2,
+            -86,
+            -40
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int64",
+          "input": [
+            94,
+            7,
+            -90
+          ],
+          "output": [
+            68
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int64",
+          "input": [
+            -34,
+            30,
+            24,
+            3,
+            100,
+            -23
+          ],
+          "output": [
+            -34,
+            30,
+            24,
+            -57,
+            88,
+            -6,
+            54
+          ],
+          "send": [
+            3,
+            3,
+            0
+          ],
+          "recv": [
+            3,
+            2,
+            2
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int64",
+          "input": [
+            -2
+          ],
+          "output": [
+            -86
+          ],
+          "root": 2
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int64",
+          "input": [
+            -2
+          ],
+          "output": [
+            -40
+          ],
+          "send": [
+            0,
+            1,
+            0
+          ],
+          "recv": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "op": "all_reduce",
+          "dtype": "int32",
+          "input": [
+            99,
+            9
+          ],
+          "output": [
+            159,
+            104
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int32",
+          "input": [
+            99,
+            9
+          ],
+          "output": [
+            99,
+            9,
+            33,
+            52,
+            27,
+            43
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int32",
+          "input": [
+            71,
+            94,
+            -75,
+            0,
+            -10,
+            -84
+          ],
+          "output": [
+            70,
+            6
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int32",
+          "input": [
+            19,
+            -58,
+            36
+          ],
+          "output": [
+            19,
+            16,
+            3,
+            -94
+          ],
+          "send": [
+            1,
+            0,
+            2
+          ],
+          "recv": [
+            1,
+            0,
+            3
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int32",
+          "input": [
+            99,
+            9
+          ],
+          "output": [
+            27,
+            43
+          ],
+          "root": 3
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int32",
+          "input": [
+            99,
+            9
+          ],
+          "output": [
+            27,
+            43
+          ],
+          "send": [
+            0,
+            2,
+            0
+          ],
+          "recv": [
+            0,
+            0,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "events": [
+        {
+          "op": "all_reduce",
+          "dtype": "int64",
+          "input": [
+            -86
+          ],
+          "output": [
+            -128
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int64",
+          "input": [
+            -86
+          ],
+          "output": [
+            -2,
+            -86,
+            -40
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int64",
+          "input": [
+            -77,
+            -79,
+            -8
+          ],
+          "output": [
+            -33
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int64",
+          "input": [
+            -57,
+            88,
+            71,
+            -22,
+            -36,
+            55,
+            -46,
+            55
+          ],
+          "output": [
+            3,
+            100,
+            -23,
+            71,
+            -22,
+            -36,
+            21,
+            60,
+            48
+          ],
+          "send": [
+            2,
+            3,
+            3
+          ],
+          "recv": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int64",
+          "input": [
+            -86
+          ],
+          "output": [
+            -86
+          ],
+          "root": 2
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int64",
+          "input": [
+            -86
+          ],
+          "output": [
+            -2
+          ],
+          "send": [
+            0,
+            0,
+            1
+          ],
+          "recv": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "op": "all_reduce",
+          "dtype": "int32",
+          "input": [
+            33,
+            52
+          ],
+          "output": [
+            159,
+            104
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int32",
+          "input": [
+            33,
+            52
+          ],
+          "output": [
+            99,
+            9,
+            33,
+            52,
+            27,
+            43
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int32",
+          "input": [
+            7,
+            -44,
+            -64,
+            -67,
+            -29,
+            23
+          ],
+          "output": [
+            -55,
+            -49
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int32",
+          "input": [
+            -68,
+            60,
+            49,
+            59,
+            -77,
+            81
+          ],
+          "output": [
+            -68,
+            60,
+            49,
+            76,
+            -15,
+            -84
+          ],
+          "send": [
+            0,
+            3,
+            3
+          ],
+          "recv": [
+            0,
+            3,
+            3
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int32",
+          "input": [
+            33,
+            52
+          ],
+          "output": [
+            27,
+            43
+          ],
+          "root": 3
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int32",
+          "input": [
+            33,
+            52
+          ],
+          "output": [
+            99,
+            9
+          ],
+          "send": [
+            0,
+            0,
+            2
+          ],
+          "recv": [
+            2,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "events": [
+        {
+          "op": "all_reduce",
+          "dtype": "int64",
+          "input": [
+            -40
+          ],
+          "output": [
+            -128
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int64",
+          "input": [
+            -40
+          ],
+          "output": [
+            -2,
+            -86,
+            -40
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int64",
+          "input": [
+            51,
+            39,
+            -67
+          ],
+          "output": [
+            -165
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int64",
+          "input": [
+            -6,
+            54,
+            21,
+            60,
+            48,
+            -84,
+            55
+          ],
+          "output": [
+            55,
+            -46,
+            55,
+            -84,
+            55
+          ],
+          "send": [
+            2,
+            3,
+            2
+          ],
+          "recv": [
+            0,
+            3,
+            2
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int64",
+          "input": [
+            -40
+          ],
+          "output": [
+            -86
+          ],
+          "root": 2
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int64",
+          "input": [
+            -40
+          ],
+          "output": [
+            -86
+          ],
+          "send": [
+            1,
+            0,
+            0
+          ],
+          "recv": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "op": "all_reduce",
+          "dtype": "int32",
+          "input": [
+            27,
+            43
+          ],
+          "output": [
+            159,
+            104
+          ]
+        },
+        {
+          "op": "all_gather",
+          "dtype": "int32",
+          "input": [
+            27,
+            43
+          ],
+          "output": [
+            99,
+            9,
+            33,
+            52,
+            27,
+            43
+          ]
+        },
+        {
+          "op": "reduce_scatter",
+          "dtype": "int32",
+          "input": [
+            -8,
+            -44,
+            84,
+            18,
+            14,
+            38
+          ],
+          "output": [
+            -25,
+            -23
+          ]
+        },
+        {
+          "op": "all_to_all",
+          "dtype": "int32",
+          "input": [
+            16,
+            3,
+            -94,
+            76,
+            -15,
+            -84,
+            21
+          ],
+          "output": [
+            -58,
+            36,
+            59,
+            -77,
+            81,
+            21
+          ],
+          "send": [
+            3,
+            3,
+            1
+          ],
+          "recv": [
+            2,
+            3,
+            1
+          ]
+        },
+        {
+          "op": "broadcast",
+          "dtype": "int32",
+          "input": [
+            27,
+            43
+          ],
+          "output": [
+            27,
+            43
+          ],
+          "root": 3
+        },
+        {
+          "op": "send_recv",
+          "dtype": "int32",
+          "input": [
+            27,
+            43
+          ],
+          "output": [
+            33,
+            52
+          ],
+          "send": [
+            2,
+            0,
+            0
+          ],
+          "recv": [
+            0,
+            2,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}
