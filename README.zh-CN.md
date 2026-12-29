@@ -1,10 +1,10 @@
 # Lean Collectives 通信记录验证
 
-[English](README.md) · [Lean 项目黄页](https://github.com/shencebebetterme/lean-portfolio) · [MoE 联合案例](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
+[English](README.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md) · [MoE 联合案例](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
 
-[错误分片样例](examples/bad-split.json)中，各进程的收发总量都对，展平后的数据也符合预期。
-但进程 0 向进程 1 发送了两个元素，进程 1 只把其中一个元素记到了进程 0 名下。
-检查器会指出发生矛盾的有向通信边。
+用 Lean 4 复核 PyTorch Distributed 的实际通信记录。检查器逐进程核对通信组、操作顺序、数据类型、数量和元素去向，覆盖六种通信操作和不均匀的 AllToAll 分片。
+
+[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-collectives)
 
 ## 运行
 
@@ -23,6 +23,12 @@ lake build
 ```json
 {"peer":1,"reason":"send/recv count","round":0,"slot":0,"valid":false}
 ```
+
+## 收发总量相同，分片仍会错位
+
+[错误分片样例](examples/bad-split.json)中，各进程的收发总量都对，展平后的数据也符合预期。
+但进程 0 向进程 1 发送了两个元素，进程 1 只把其中一个元素记到了进程 0 名下。
+检查器会指出发生矛盾的有向通信边。
 
 ## 记录格式 v1
 

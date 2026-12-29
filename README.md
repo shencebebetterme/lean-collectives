@@ -1,12 +1,10 @@
 # Lean Collectives
 
-[中文](README.zh-CN.md) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio) · [MoE integration](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
+[中文](README.zh-CN.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory) · [MoE integration](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
 
-Check a completed distributed run from the buffers each process observed.
-In [bad-split.json](examples/bad-split.json), both ranks send and receive the
-right **total** lengths. Rank 0 sends two elements to rank 1, but rank 1
-attributes only one element to rank 0. The checker reports the directed
-edge, even though the flattened values look right.
+Verify completed PyTorch Distributed traces in Lean 4. The checker matches ranks, operation order, dtypes, counts and individual elements across six communication operations, including uneven AllToAll splits.
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-collectives)
 
 ## Run
 
@@ -26,6 +24,13 @@ use round and slot zero.
 ```json
 {"peer":1,"reason":"send/recv count","round":0,"slot":0,"valid":false}
 ```
+
+## When totals hide a split mismatch
+
+In [bad-split.json](examples/bad-split.json), both ranks send and receive the
+right **total** lengths. Rank 0 sends two elements to rank 1, but rank 1
+attributes only one element to rank 0. The checker reports the directed
+edge, even though the flattened values look right.
 
 ## Trace v1
 
