@@ -1,12 +1,15 @@
 name = "lean-collectives"
 version = "0.1.0"
-defaultTargets = ["Collectives", "collectives"]
+defaultTargets = ["Collectives", "Overlap", "collectives"]
 
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Collectives"
+
+[[lean_lib]]
+name = "Overlap"
 
 [[lean_exe]]
 name = "collectives"

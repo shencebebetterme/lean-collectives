@@ -1,0 +1,316 @@
+{
+  "format": "gloo-overlap-v1",
+  "groups": [
+    {
+      "version": 1,
+      "group": [
+        0,
+        1
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                14,
+                15
+              ],
+              "output": [
+                14,
+                15,
+                -21,
+                -22
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                14,
+                15
+              ],
+              "output": [
+                -7,
+                -7
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 1,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                -21,
+                -22
+              ],
+              "output": [
+                14,
+                15,
+                -21,
+                -22
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                -21,
+                -22
+              ],
+              "output": [
+                -7,
+                -7
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "group": [
+        1,
+        2
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                -32,
+                -33
+              ],
+              "output": [
+                -32,
+                -33,
+                39,
+                40
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                -32,
+                -33
+              ],
+              "output": [
+                7,
+                7
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                39,
+                40
+              ],
+              "output": [
+                -32,
+                -33,
+                39,
+                40
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                39,
+                40
+              ],
+              "output": [
+                7,
+                7
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "group": [
+        0,
+        2
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                36,
+                37
+              ],
+              "output": [
+                36,
+                37,
+                50,
+                51
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                36,
+                37
+              ],
+              "output": [
+                86,
+                88
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                50,
+                51
+              ],
+              "output": [
+                36,
+                37,
+                50,
+                51
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                50,
+                51
+              ],
+              "output": [
+                86,
+                88
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "streams": [
+    [
+      [
+        "sync",
+        2,
+        0
+      ],
+      [
+        "sync",
+        0,
+        0
+      ],
+      [
+        "submit",
+        0,
+        1
+      ],
+      [
+        "submit",
+        2,
+        1
+      ],
+      [
+        "wait",
+        2,
+        1
+      ],
+      [
+        "wait",
+        0,
+        1
+      ]
+    ],
+    [
+      [
+        "sync",
+        1,
+        0
+      ],
+      [
+        "sync",
+        0,
+        0
+      ],
+      [
+        "submit",
+        1,
+        1
+      ],
+      [
+        "submit",
+        0,
+        1
+      ],
+      [
+        "wait",
+        0,
+        1
+      ],
+      [
+        "wait",
+        1,
+        1
+      ]
+    ],
+    [
+      [
+        "sync",
+        1,
+        0
+      ],
+      [
+        "sync",
+        2,
+        0
+      ],
+      [
+        "submit",
+        2,
+        1
+      ],
+      [
+        "submit",
+        1,
+        1
+      ],
+      [
+        "wait",
+        1,
+        1
+      ],
+      [
+        "wait",
+        2,
+        1
+      ]
+    ]
+  ]
+}

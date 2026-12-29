@@ -4,6 +4,9 @@
 
 用 Lean 4 复核 PyTorch Distributed 的实际通信记录。检查器逐进程核对通信组、操作顺序、数据类型、数量和元素去向，覆盖六种通信操作和不均匀的 AllToAll 分片。
 
+多个通信组共享进程时，即使六次组内通信的结果都正确，[等待顺序检查器](scripts/overlap.py)
+仍能找出跨三个进程的循环等待。
+
 [复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-collectives)
 
 ## 运行
@@ -123,10 +126,117 @@ Linux CPU 测试通过[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上�
 两份记录均忠实传送所给缓冲区。第二份在收发两端同步交换了两个作业的编号，
 [MoE 检查器](https://github.com/shencebebetterme/lean-moe-routing)结合预期分发计划能拒绝这份记录。
 
+## 重叠通信组与阻塞等待
+
+三个 Gloo 进程依次创建 0、1、2 号通信组，成员分别为 `[0,1]`、`[1,2]` 和 `[0,2]`。
+各组先同步执行 int32 AllGather，再异步执行 int64 AllReduce。
+[第一组实测](examples/overlap.json)中，进程 0 提交两次归约后才开始等待。
+[第二组实测](examples/overlap-alt.json)中，三个进程都采用这种顺序，聚集顺序和缓冲区宽度也有变化。
+
+在[故障记录](examples/overlap-cycle.json)中，进程 0 将一次等待提前了一条指令。
+三次聚集完成后，每次归约都还缺一个成员提交。
+
+| 待完成的组 | 尚未提交的进程 | 该进程正在等待的组 |
+|---|---|---|
+| 0 | 1 | 1 |
+| 1 | 2 | 2 |
+| 2 | 0 | 0 |
+
+在 CPU Gloo 上，进程 0 调用的 `Work.wait` 达到 150 毫秒上限，抛出
+`Operation timed out!`，此时句柄仍未完成。采集程序随即提交 2 号组的归约，
+再对原句柄重试并完成所有操作。**三个组的全部观测值**与第一组实测完全相同，
+包括所有输入和输出。若要求首次等待必须成功才能继续，循环就无法解除。
+拒绝证书分别证明了这两种顺序的结果。
+
+### 离线复验三份记录
+
+执行 `lake build` 后，只需 Python 标准库和 Lean。
+
+```sh
+out=$(mktemp -d)
+python3 -S scripts/overlap.py examples/overlap.json --write "$out/Good.lean"
+python3 -S scripts/overlap.py examples/overlap.json --verify "$out/Good.lean"
+python3 -S scripts/overlap.py examples/overlap-alt.json --write "$out/Alt.lean"
+python3 -S scripts/overlap.py examples/overlap-alt.json --verify "$out/Alt.lean"
+python3 -S scripts/overlap.py examples/overlap-cycle.json --write "$out/Cycle.lean" || test "$?" -eq 1
+python3 -S scripts/overlap.py examples/overlap-cycle.json --verify "$out/Cycle.lean" || test "$?" -eq 1
+```
+
+直接检查、`--write` 和 `--verify` 三种模式都用 `--trust=0` 复验新生成的 Lean 证明。
+三种模式都输出 JSON，退出码 0 代表接受，1 代表内核确认拒绝，2 代表格式、
+规模、参数、读写、证明复验或输入绑定错误。`--write` 要求文件尚不存在。
+`--verify` 先比对重新生成的证书字节，绝不执行传入的证明。
+改动证书，或只在输入末尾增加一个换行，都会触发 `certificate mismatch`。
+证书包含原始输入的 SHA-256 摘要和所有类型化的组与进程记录。
+
+`order` 计算所有等待都必须成功时的完成顺序，故障记录只能推进到前三次聚集结束。
+`blocked` 中每个三元组依次给出被阻塞的调用、成员进程和该进程等待的调用。
+`drain` 给出允许按记录超时返回和重试时的可行顺序。这些顺序由模型计算得出，
+无法据此测量后端的实际完成时间。
+
+### 格式与证明范围
+
+`gloo-overlap-v1` 记录包含 `format`、`groups`、`streams` 三个字段。
+`groups` 按建组顺序保存各组的 v1 记录。重叠组检查器支持五种整组通信，
+点对点的 `send_recv` 使用原有 v1 检查器。`streams` 按全局进程编号索引，
+空闲进程对应空列表。指令为 `[类别, 组号, 组内轮次]`，编号均从零开始。
+`timeout` 的第四项为正整数，表示等待上限，单位为毫秒。
+
+每个成员在给定的 `[组号, 组内轮次]` 上只能有以下三种调用历史之一。
+
+* `sync` 提交后立即等待。
+* `submit`、`wait` 配对异步句柄和相应返回。
+* `submit`、`timeout`、`retry` 记录一次等待超时和后续成功重试。
+
+组内每个成员必须按轮次提交全部调用，不同句柄的等待可以交错。
+单文件上限 64 KiB，最多四个进程、四个组、每组四轮、共 12 次整组通信，
+每进程 36 条指令，每个缓冲区八个元素。
+
+[Overlap.lean](Overlap.lean) 定义了理想执行模型。当且仅当**每个组员都能越过之前的等待，
+到达这次提交**时，该调用才能完成。已完成的调用保持完成，所以执行其他调用
+不会使就绪调用失去资格。`succeeds_iff` 利用这一性质证明贪心搜索成功与存在完整执行等价。
+
+* `OverlapReplay.result` 推出各组的 v1 语义、组员身份、句柄配对及组内提交顺序。
+  它还证明存在一个每次调用恰好完成一次的可执行序列，且任意尚未结束的完成集合
+  都能再推进一步。`Progress.extend` 给出有限步完成的后续序列。
+  这些结论同时适用于严格等待与按记录返回两种解释。
+* 拒绝原因为 `wait_cycle` 时，`OverlapReplay.cycle` 证明报告的依赖中存在非空有向环。
+  `OverlapReplay.reachable` 精确刻画有哪些调用能在某种执行顺序下完成。
+  本例在严格等待下无论怎样调度，连一次归约也无法完成。
+  `blockedBy_sound` 证明报告中的每个等待依赖在任意完成顺序下都是必要条件。
+* 故障记录的 `OverlapReplay.recovery` 证明所有局部检查成立，严格等待下不存在完整执行，
+  允许超时提前返回后可以全部完成。单有超时并不能推出循环等待。
+
+[离线测试](tests/overlap_checks.py)穷举 512 个三进程程序各自的主机指令交错。
+两种等待策略下，独立解释器、CLI 逻辑和内核复算结果均一致。
+16 个阻塞程序中有 14 个能借助超时完成。另一个[类型化反证](tests/OverlapControl.lean.in)
+只交换相邻两条指令，没有增加超时事件。所有局部检查仍成立，载荷与计数均未改变，
+但原证书的检查命题与最终结论都已不成立。
+
+### 本地复现等待超时
+
+使用上文指定的 Linux CPU 环境，固定 PyTorch 2.9.1+cpu 与 NumPy 2.3.5。
+[采集程序](scripts/capture_overlap.py)使用回环接口和文件会合。
+通信组超时上限为 20 秒，父进程另设 120 秒保护时限。输出目录需为空或尚不存在。
+
+```sh
+fresh=$(mktemp -d)
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 .venv/bin/python scripts/capture_overlap.py --out "$fresh"
+for name in overlap overlap-alt overlap-cycle; do
+    cmp "examples/$name.json" "$fresh/$name.json"
+done
+```
+
+`scripts/check.sh --gloo` 还运行 `--extended`，改变提前等待的进程、聚集顺序
+与缓冲区宽度，共 21 次实验、126 次整组通信。十次注入的提前等待均发生真实超时并恢复，
+恢复后各组的完整观测值与相应正例逐项相同。
+
 ## 可信边界
 
 证明以完整且归属准确的类型化观测值为起点，信任记录采集、通信组身份、时序与应用的
 原始意图。字节比对、两套 JSON 解析和构建环境位于内核证明之外。证书无法确定文件来源，
 也无法查出所有进程共同漏记的完整轮次。连续调用或元素若完全相同，仅凭观测值无法区分。
-求和按数学整数计算，输出必须在指定类型范围内。未覆盖中间溢出、浮点、多组交错、标签、
-活性、无死锁性及通信后端实现。
+求和按数学整数计算，输出必须在指定类型范围内。v1 检查器按单个已完成的组验证。
+重叠组证明还假定单进程顺序记录完整、超时观测准确、异步提交不阻塞、缓冲区独立，
+且所有成员提交后即可完成。未覆盖中间溢出、浮点、标签、隐藏屏障、设备流依赖、
+资源上限、调度公平性、实际运行时限及通信后端实现。

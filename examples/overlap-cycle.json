@@ -1,0 +1,292 @@
+{
+  "format": "gloo-overlap-v1",
+  "groups": [
+    {
+      "version": 1,
+      "group": [
+        0,
+        1
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                1
+              ],
+              "output": [
+                1,
+                -8
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                1
+              ],
+              "output": [
+                -7
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 1,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                -8
+              ],
+              "output": [
+                1,
+                -8
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                -8
+              ],
+              "output": [
+                -7
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "group": [
+        1,
+        2
+      ],
+      "ranks": [
+        {
+          "rank": 1,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                -19
+              ],
+              "output": [
+                -19,
+                26
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                -19
+              ],
+              "output": [
+                7
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                26
+              ],
+              "output": [
+                -19,
+                26
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                26
+              ],
+              "output": [
+                7
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "group": [
+        0,
+        2
+      ],
+      "ranks": [
+        {
+          "rank": 0,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                23
+              ],
+              "output": [
+                23,
+                37
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                23
+              ],
+              "output": [
+                60
+              ]
+            }
+          ]
+        },
+        {
+          "rank": 2,
+          "events": [
+            {
+              "op": "all_gather",
+              "dtype": "int32",
+              "input": [
+                37
+              ],
+              "output": [
+                23,
+                37
+              ]
+            },
+            {
+              "op": "all_reduce",
+              "dtype": "int64",
+              "input": [
+                37
+              ],
+              "output": [
+                60
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "streams": [
+    [
+      [
+        "sync",
+        0,
+        0
+      ],
+      [
+        "sync",
+        2,
+        0
+      ],
+      [
+        "submit",
+        0,
+        1
+      ],
+      [
+        "timeout",
+        0,
+        1,
+        150
+      ],
+      [
+        "submit",
+        2,
+        1
+      ],
+      [
+        "retry",
+        0,
+        1
+      ],
+      [
+        "wait",
+        2,
+        1
+      ]
+    ],
+    [
+      [
+        "sync",
+        0,
+        0
+      ],
+      [
+        "sync",
+        1,
+        0
+      ],
+      [
+        "submit",
+        1,
+        1
+      ],
+      [
+        "wait",
+        1,
+        1
+      ],
+      [
+        "submit",
+        0,
+        1
+      ],
+      [
+        "wait",
+        0,
+        1
+      ]
+    ],
+    [
+      [
+        "sync",
+        1,
+        0
+      ],
+      [
+        "sync",
+        2,
+        0
+      ],
+      [
+        "submit",
+        2,
+        1
+      ],
+      [
+        "wait",
+        2,
+        1
+      ],
+      [
+        "submit",
+        1,
+        1
+      ],
+      [
+        "wait",
+        1,
+        1
+      ]
+    ]
+  ]
+}

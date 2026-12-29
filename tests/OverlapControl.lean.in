@@ -1,0 +1,47 @@
+
+-- Appended only to locally regenerated captures, with the failed and
+-- alternate run under their own namespaces. No external proof is read.
+namespace OverlapControls
+open Collectives.Overlap
+
+def base := OverlapReplay.sample
+def fault := FaultRun.OverlapReplay.sample
+
+example : base.streams ≠ AltRun.OverlapReplay.sample.streams := by decide +kernel
+example : fault.groups = base.groups := rfl
+example : (observed fault).code = (requested base).code := by decide +kernel
+example : ¬check fault = true := by decide +kernel
+example : ¬Feasible (requested fault) := FaultRun.OverlapReplay.recovery.2.1
+example : WaitCycle (requested fault) := FaultRun.OverlapReplay.cycle
+
+-- No tie-break can finish even a single reduction in the strict replay.
+example (d : List Key) (h : Run (requested fault) [] d) (g : Nat) : (g, 1) ∉ d := by
+  intro mem
+  have reachable := (FaultRun.OverlapReplay.reachable (g, 1)).mp ⟨d, h, mem⟩
+  simp at reachable
+
+-- The absolute IDs below are group numbers, global rank and blocking group.
+private theorem edge (a r b : Nat)
+    (h : ((a, 1), r, (b, 1)) ∈ blockedBy (requested fault) (schedule (requested fault))) :
+    ∀ d, Enabled (requested fault) d (a, 1) → (b, 1) ∈ d :=
+  (blockedBy_sound h).2.2.2.2
+
+example : (∀ d, Enabled (requested fault) d (0, 1) → (1, 1) ∈ d) ∧
+          (∀ d, Enabled (requested fault) d (1, 1) → (2, 1) ∈ d) ∧
+          (∀ d, Enabled (requested fault) d (2, 1) → (0, 1) ∈ d) :=
+  ⟨edge 0 1 1 (by decide +kernel), edge 1 2 2 (by decide +kernel),
+    edge 2 0 0 (by decide +kernel)⟩
+
+-- Swap two neighboring actions with no timeout marker. This changes no
+-- payload, group, aggregate counter, membership or handle pairing.
+def changed := { base with streams := base.streams.modify 0 fun p => p.take 3 ++ ((p.drop 3).take 2).reverse ++ p.drop 5 }
+example : changed.groups = base.groups := rfl
+example : statistics changed = statistics base := by decide +kernel
+example : localOK changed = true := by decide +kernel
+example : ¬check changed = true := by decide +kernel
+example : ¬Result changed := by
+  intro h
+  exact blocked (m := requested changed) [(0, 0), (1, 0), (2, 0)]
+    (by decide +kernel) h.strict.feasible
+
+end OverlapControls
