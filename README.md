@@ -212,6 +212,13 @@ checker for `send_recv`. Index `streams` by global rank, with an empty list
 for an idle rank. A step is `[kind, group, round]` with zero-based indices.
 `timeout` has a fourth field giving the positive wait budget in milliseconds.
 
+The overlap reader decodes JSON strings before passing each group to the
+v1 checker. For instance, `"all_\u0067ather"` and `"all_gather"` name the
+same operation here. The standalone v1 reader requires the unescaped spelling.
+Duplicate keys are rejected even when their spellings differ by an escape.
+The certificate binds the original file bytes, so changing the spelling
+requires a fresh certificate.
+
 For each `[group, round]`, a member follows exactly one of these histories.
 
 * `sync` posts and immediately waits.

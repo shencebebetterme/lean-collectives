@@ -74,6 +74,7 @@ def replay(folder):
         for j, proof in enumerate(proofs):
             if i != j:
                 invoke([*CLI, path, "--verify", proof], 2, "certificate mismatch")
+    escaped_group(folder, primary, proofs[0])
     invoke([*CLI, FILES[1], "--write", proofs[0]], 2)
     assert sha(proofs[0]) == primary["proof_sha256"]
 
@@ -86,6 +87,31 @@ def replay(folder):
     control.write_text(combined + Path("tests/OverlapControl.lean.in").read_text())
     invoke([*LEAN, control])
     print("Three Gloo captures, kernel-checked refusal, six source swaps and typed wait-cycle control passed")
+
+
+def escaped_group(folder, primary, original):
+    # The envelope decodes JSON strings. Its digest still identifies the exact
+    # input bytes, including the original spelling of a nested operation name.
+    path, proof = folder / "escaped.json", folder / "Escaped.lean"
+    plain, escaped = b'"all_gather"', br'"all_\u0067ather"'
+    raw = FILES[0].read_bytes()
+    path.write_bytes(raw.replace(plain, escaped, 1))
+    assert raw != path.read_bytes() and json.loads(raw) == json.loads(path.read_bytes())
+    issued = invoke([*CLI, path, "--write", proof])
+    assert invoke([*CLI, path, "--verify", proof]) == issued
+    assert json.loads(issued) == dict(primary, input_sha256=sha(path), proof_sha256=sha(proof))
+    assert proof.read_bytes() == original.read_bytes().replace(
+        primary["input_sha256"].encode(), sha(path).encode(), 1)
+    for source, candidate in ((path, original), (FILES[0], proof)):
+        invoke([*CLI, source, "--verify", candidate], 2, "certificate mismatch")
+
+    # The standalone v1 entry point reads its own bytes directly. The envelope
+    # also rejects duplicate keys after decoding both spellings.
+    group = json.dumps(json.loads(raw)["groups"][0]).encode()
+    path.write_bytes(group.replace(plain, escaped, 1))
+    invoke([overlap.BIN, path], 2, "unsupported escape")
+    path.write_bytes(raw.replace(b'"op":', br'"\u006fp":"all_gather","op":', 1))
+    invoke([*CLI, path], 2, "duplicate field")
 
 
 def adversarial(folder):
