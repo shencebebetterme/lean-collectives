@@ -1,17 +1,50 @@
 # Lean Collectives
 
-[中文](README.zh-CN.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory) · [MoE integration](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
+Check collective inputs, results and wait order across PyTorch Distributed ranks with Lean 4.
 
-Verify completed PyTorch Distributed traces in Lean 4. The checker matches ranks, operation order, dtypes, counts and individual elements across six communication operations, including uneven AllToAll splits.
+[中文](README.zh-CN.md) · [Wait-order proof](#format-and-proof-scope) · [Trace v1](#trace-v1) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
-For overlapping groups, the [wait-order checker](scripts/overlap.py) also
-finds a three-rank cycle even when all six group results are correct.
+> **Moving one wait earlier created a cycle across three Gloo groups. After a timeout and retry, all six results matched the original run.**
+
+When a PyTorch Distributed job stalls, compare the order of submissions and
+waits on each rank. The [wait-order checker](scripts/overlap.py) identifies
+which collective each rank must post before another group can finish.
+
+## Find the blocked call
+
+From the repository root, use Lean 4.35.0 via Elan and Python 3.10+.
+Replay the saved CPU traces offline with just Lean and the Python standard library.
+
+```sh
+lake build
+python3 -S scripts/overlap.py examples/overlap.json
+
+# Counterexample, expected exit 1
+python3 -S scripts/overlap.py examples/overlap-cycle.json
+```
+
+| Rank 0 in the capture | Exit | Calls in `order` | Calls in `drain` |
+|---|---|---:|---:|
+| [Submit both reductions before waiting](examples/overlap.json) | 0 | 6 | 6 |
+| [Wait after the first submission](examples/overlap-cycle.json) | 1 · `wait_cycle` | 3 | 6 |
+
+`order` requires each wait to succeed before the rank continues. Only the
+three gathers can finish under this rule in the faulty run. With the 150 ms timeout
+and retry, `drain` finds a way to finish all six calls.
+
+Start with `[[2,1],0,[0,1]]` in `blocked`. Rank 0 is waiting for group 0,
+so it cannot post group 2's reduction. Moving that submission ahead of the
+wait breaks the [cycle](#overlapping-groups-and-blocking-waits) in this
+trace. The [Lean proof](Overlap.lean) establishes which schedules are
+possible under each wait policy. Backend timing remains an observation.
 
 [Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-collectives)
 
 ## Run
 
-Use Lean 4.35.0 via Elan. No external Lean packages are needed.
+For a single completed group, the Lean CLI checks ranks, operation order,
+dtypes, counts and individual elements across [six operations](#trace-v1),
+including uneven AllToAll splits. No external Lean packages are needed.
 
 ```sh
 lake build
@@ -140,7 +173,7 @@ rounds across int64 and int32. Its first broadcast uses global rank 2 at
 group slot 1. Further differential runs compare actual outputs with Lean
 for 72 rounds each on 2, 3 and 4 processes, varying widths, splits and roots.
 
-With a sibling checkout, try the shared expert-parallel trace.
+For the [MoE integration](https://github.com/shencebebetterme/lean-moe-routing), place the two repositories side by side and check the shared expert-parallel traces.
 
 ```sh
 .lake/build/bin/collectives ../lean-moe-routing/examples/ep-transport.json
@@ -155,8 +188,8 @@ additionally compares those jobs to the expected dispatch and rejects it.
 
 Three Gloo ranks create groups 0, 1 and 2 with members `[0,1]`, `[1,2]`
 and `[0,2]`. Each group performs a synchronous int32 AllGather followed
-by an asynchronous int64 AllReduce. In the [first run](examples/overlap.json),
-rank 0 submits both reductions before waiting. In the [second run](examples/overlap-alt.json)
+by an asynchronous int64 AllReduce. In the [baseline run](examples/overlap.json),
+rank 0 submits both reductions before waiting. In the [alternate run](examples/overlap-alt.json)
 all three ranks do that, using wider buffers and a different gather order.
 
 In the [failure recording](examples/overlap-cycle.json), rank 0 waits one
@@ -167,6 +200,15 @@ instruction earlier. After the gathers, each reduction needs a second post.
 | 0 | 1 | 1 |
 | 1 | 2 | 2 |
 | 2 | 0 | 0 |
+
+Follow each arrow from the pending group to the group its missing rank is waiting for.
+
+```mermaid
+flowchart TD
+    A["Group 0"] -->|Rank 1 waits| B["Group 1"]
+    B -->|Rank 2 waits| C["Group 2"]
+    C -->|Rank 0 waits| A
+```
 
 On CPU Gloo, rank 0's `Work.wait` hits a 150 ms limit and raises
 `Operation timed out!` while the handle is still pending. The harness then
@@ -294,3 +336,5 @@ nonblocking posts and independent buffers. It permits eager completion
 after all posts. Intermediate overflow, floating point, tags, hidden
 barriers, stream dependencies, resource limits, fairness, wall-clock
 liveness and backend implementations are outside these claims.
+
+[Apache-2.0](LICENSE)

@@ -1,17 +1,45 @@
 # Lean Collectives 通信记录验证
 
-[English](README.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md) · [MoE 联合案例](https://github.com/shencebebetterme/lean-moe-routing) · [Apache-2.0](LICENSE)
+用 Lean 4 逐进程核对 PyTorch 分布式通信的输入、结果和等待顺序。
 
-用 Lean 4 复核 PyTorch Distributed 的实际通信记录。检查器逐进程核对通信组、操作顺序、数据类型、数量和元素去向，覆盖六种通信操作和不均匀的 AllToAll 分片。
+[English](README.md) · [等待顺序证明](#格式与证明范围) · [记录格式 v1](#记录格式-v1) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
-多个通信组共享进程时，即使六次组内通信的结果都正确，[等待顺序检查器](scripts/overlap.py)
-仍能找出跨三个进程的循环等待。
+> **把一次等待提前，三个 Gloo 通信组就陷入循环等待。超时重试后，六次通信的结果却与原来完全一致。**
+
+PyTorch Distributed 作业卡住时，先对照各个进程的提交和等待顺序。
+[等待顺序检查器](scripts/overlap.py)能指出哪个组还缺哪次提交，以及负责提交的进程卡在了哪里。
+
+## 找到被阻塞的调用
+
+在仓库根目录运行以下命令。用 Elan 安装 Lean 4.35.0，准备 Python 3.10 或更新版本。
+离线复验已有 CPU 记录只需 Lean 和 Python 标准库。
+
+```sh
+lake build
+python3 -S scripts/overlap.py examples/overlap.json
+
+# 反例，预期退出码 1
+python3 -S scripts/overlap.py examples/overlap-cycle.json
+```
+
+| 进程 0 的操作顺序 | 退出码 | `order` 中的调用数 | `drain` 中的调用数 |
+|---|---|---:|---:|
+| [提交两次归约后才等待](examples/overlap.json) | 0 | 6 | 6 |
+| [第一次提交后就等待](examples/overlap-cycle.json) | 1 · `wait_cycle` | 3 | 6 |
+
+`order` 要求进程等到调用成功才继续。按这个条件，故障记录中只有三次聚集可以完成。
+允许按实测记录在 150 毫秒后超时返回并重试时，`drain` 找到了完成全部六次调用的顺序。
+
+先看 `blocked` 中的 `[[2,1],0,[0,1]]`。进程 0 正在等待 0 号组，无法提交 2 号组的归约。
+把这次提交移到等待之前，就能解除本例的[循环等待](#重叠通信组与阻塞等待)。
+[Lean 证明](Overlap.lean)判定两种等待策略下的执行顺序是否可行，后端耗时取自实测。
 
 [复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-collectives)
 
 ## 运行
 
-通过 Elan 使用 Lean 4.35.0，无需外部 Lean 依赖。
+检查单个已完成的通信组时，Lean 命令行工具逐进程核对操作顺序、数据类型、数量和元素去向，
+覆盖[六种操作](#记录格式-v1)和不均匀的 AllToAll 分片。无需外部 Lean 依赖。
 
 ```sh
 lake build
@@ -116,7 +144,7 @@ Linux CPU 测试通过[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上�
 覆盖 int64 与 int32。第一次广播的根为全局进程 2，对应组内位置 1。
 另用 2、3、4 个进程各运行 72 轮，将实际输出与 Lean 比对，变换宽度、分片和广播根。
 
-相邻目录放置 MoE 仓库后可检查共同格式的两份记录。
+将 [MoE 联合案例](https://github.com/shencebebetterme/lean-moe-routing)的仓库放到相邻目录后，可检查同一格式的两份记录。
 
 ```sh
 .lake/build/bin/collectives ../lean-moe-routing/examples/ep-transport.json
@@ -130,8 +158,8 @@ Linux CPU 测试通过[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上�
 
 三个 Gloo 进程依次创建 0、1、2 号通信组，成员分别为 `[0,1]`、`[1,2]` 和 `[0,2]`。
 各组先同步执行 int32 AllGather，再异步执行 int64 AllReduce。
-[第一组实测](examples/overlap.json)中，进程 0 提交两次归约后才开始等待。
-[第二组实测](examples/overlap-alt.json)中，三个进程都采用这种顺序，聚集顺序和缓冲区宽度也有变化。
+[基准记录](examples/overlap.json)中，进程 0 提交两次归约后才开始等待。
+[另一份实测记录](examples/overlap-alt.json)中，三个进程都采用这种顺序，聚集顺序和缓冲区宽度也有变化。
 
 在[故障记录](examples/overlap-cycle.json)中，进程 0 将一次等待提前了一条指令。
 三次聚集完成后，每次归约都还缺一个成员提交。
@@ -141,6 +169,15 @@ Linux CPU 测试通过[真实 PyTorch Gloo](scripts/gloo.py)在回环接口上�
 | 0 | 1 | 1 |
 | 1 | 2 | 2 |
 | 2 | 0 | 0 |
+
+沿箭头看每个组还缺谁提交，以及这个进程正在等哪个组。
+
+```mermaid
+flowchart TD
+    A["组 0"] -->|进程 1 等待| B["组 1"]
+    B -->|进程 2 等待| C["组 2"]
+    C -->|进程 0 等待| A
+```
 
 在 CPU Gloo 上，进程 0 调用的 `Work.wait` 达到 150 毫秒上限，抛出
 `Operation timed out!`，此时句柄仍未完成。采集程序随即提交 2 号组的归约，
@@ -245,3 +282,5 @@ done
 重叠组证明还假定单进程顺序记录完整、超时观测准确、异步提交不阻塞、缓冲区独立，
 且所有成员提交后即可完成。未覆盖中间溢出、浮点、标签、隐藏屏障、设备流依赖、
 资源上限、调度公平性、实际运行时限及通信后端实现。
+
+[Apache-2.0](LICENSE)
